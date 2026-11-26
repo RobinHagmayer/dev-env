@@ -72,3 +72,11 @@ note = "Adapted from honeycombio/agent-skill (6bb0927), vendor-specific parts re
 path = "~/.agents/skills/otel-migration"
 source = "local"
 note = "Adapted from honeycombio/agent-skill (6bb0927), vendor-specific parts removed; not checked for upstream changes"
+
+[skills.fframes-video]
+path = "~/.agents/skills/fframes-video"
+repo = "https://github.com/dmtrKovalenko/fframes.git"
+subdir = "skills/fframes-video"
+ref = "main"
+installed_commit = "1cb19402df8d734a0a9511832b37c646f68a9226"
+installed_hash = "e668743b13fcb0438cfa753c36cb304ad2434ab6283e0af01db568d4633469ef"
