@@ -41,30 +41,17 @@ project-local Lua execution (`exrc`) is disabled.
 
 ## Runtime and prerequisites
 
-The current upstream Neovim HEAD is pinned in
-`ansible/playbooks/neovim-modern.yml` and built into its own user prefix:
-
-```sh
-cd ansible
-uv sync
-uv run ansible-playbook playbooks/neovim-modern.yml --ask-become-pass
-# Prerequisite apt packages already installed:
-uv run ansible-playbook playbooks/neovim-modern.yml --skip-tags packages
-```
-
-This does not replace the system binary or runtime. The HEAD build is optional
-and experimental; the primary config works with Neovim **0.12+**. The ordinary
-`neovim.yml` provides the stable system Neovim package.
+Neovim itself, Node.js with npm, and the Tree-sitter CLI come from the global
+mise config (`mise/.config/mise/config.toml`), which keeps Neovim on the 0.12
+line this config targets. Read Neovim's `news-breaking` before raising that.
 
 Need Git, curl, tar, a C compiler, Node.js, npm, and Tree-sitter CLI **0.26.1+**.
-Ripgrep is useful for auxiliary pickers. Install developer runtimes with the
-existing dev-tools playbook if absent. `setup-tools.sh` supplies missing npm in
-this app's data directory via pnpm (no global npm changes) and missing
-Tree-sitter CLI via Cargo (not npm). It downloads packages explicitly; it does
-not run during editor startup. An already-present outdated CLI is reported by
-`:EditorHealth`; update it with `cargo install tree-sitter-cli --locked`.
-The private npm dependency can be updated by rerunning its
-`pnpm add --dir ~/.local/share/nvim/tools --ignore-scripts editor-npm@npm:npm@latest`.
+Ripgrep is useful for auxiliary pickers. `bootstrap.sh` installs all of them.
+`setup-tools.sh` is a fallback for machines without the mise tools: it supplies
+missing npm in this app's data directory via pnpm (no global npm changes) and
+missing Tree-sitter CLI via Cargo (not npm). It downloads packages explicitly;
+it does not run during editor startup. An outdated CLI is reported by
+`:EditorHealth`; update it with `mise up tree-sitter`.
 
 Plugins install on first launch, using **native `vim.pack`**. Initial installation
 requires the network. FFF downloads a native binary with a Cargo build fallback.
@@ -228,7 +215,7 @@ Space u p opens Neovim's native update review: `:write` accepts, `:quit`
 cancels. Tree-sitter parsers update when its plugin updates; FFF's native binary
 is rebuilt/downloaded when it updates. Restart afterwards.
 Space u t explicitly updates **all installed Mason packages**, not project
-dependencies. Update the optional runtime SHA in the modern playbook deliberately.
+dependencies. Neovim itself updates with `mise up neovim`.
 
 On another machine with existing plugins, pulling the lockfile alone does not
 switch installed revisions: use
@@ -238,10 +225,9 @@ switch installed revisions: use
 
 ```sh
 bash nvim/tests/run.sh
-# Use the optional isolated HEAD runtime:
-NVIM_BIN="$HOME/.local/opt/nvim-modern/bin/nvim" bash nvim/tests/run.sh
 # Networked integration tests: isolated temporary projects and app directories.
-NVIM_BIN="$HOME/.local/opt/nvim-modern/bin/nvim" bash nvim/tests/integration.sh
+bash nvim/tests/integration.sh
+# Either script takes another Neovim binary through NVIM_BIN=/path/to/nvim.
 ```
 
 Offline tests cover local TypeScript selection, native vs legacy fallback,
