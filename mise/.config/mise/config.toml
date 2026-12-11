@@ -1,0 +1,27 @@
+# Global developer tools, installed by mise into ~/.local/share/mise.
+#
+#   mise outdated      show what `mise up` would change
+#   mise up            update every tool within the range given here
+#   mise use -g X@Y    add a tool or change its range (edits this file)
+#
+# "latest" follows upstream. A partial version such as "24" stays on that line
+# and only takes its patch and minor releases.
+
+[tools]
+node = "24"
+pnpm = "latest"
+go = "latest"
+rust = "stable"
+zig = "latest"
+uv = "latest"
+pulumi = "latest"
+neovim = "0.12" # the nvim config targets 0.12; read news-breaking before raising
+tree-sitter = "latest" # parser builds for the nvim config
+ghq = "latest"
+
+[settings]
+# Same three-day cool-down as uv/uv.toml and pnpm/config.yaml.
+minimum_release_age = "3d"
+# Let `go install` write to ~/go/bin instead of the versioned Go directory, so
+# installed commands survive a Go update.
+go.set_gobin = false

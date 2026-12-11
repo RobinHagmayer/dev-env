@@ -1,6 +1,6 @@
 ---
 name: tldraw-offline
-description: Operate the user's tldraw offline canvas app, including open .tldraw or .tldr files. Use whenever a task involves inspecting, editing, arranging, connecting, linting, or scripting a tldraw Desktop canvas.
+description: Operate the user's tldraw office (formerly tldraw offline) canvas app, including open .tldraw or .tldr files. Use whenever a task involves inspecting, editing, arranging, connecting, linting, or scripting a tldraw Desktop canvas.
 ---
 <!-- installed-by:tldraw-desktop-agent-skills -->
 
@@ -52,6 +52,7 @@ curl -s http://localhost:7236/readme
 - `GET /api/doc/:id/script-status`: inspect a locally owned document's watcher state for `script/**` edits and find `errorLogPath`.
 - `GET /api/doc/:id/scripts`: list the `/exec` snippets running in the document right now (id, start time, status, code preview) plus the board script's last run outcome. Ask before you write to a board you did not start.
 - `DELETE /api/doc/:id/snippets/:snippetId`: fire a snippet's abort signal, stopping the listeners, timers and animation loops it registered against `signal`. The `snippetId` comes back on the `/exec` response and from `/scripts`. Works on a snippet that already returned — that is the one still holding listeners — and the response's `aborted` reports only whether execution was interrupted. A snippet that ignores its signal runs to completion: this is a stop request, not a kill. It is also not an undo — edits the snippet already made stay on the canvas (a snippet that fails on its own IS rolled back), and its `/exec` call answers `success: false` with an error beginning `Snippet stopped:`.
+- `POST /api/doc/:id/reload`: reload a locally owned document's window when it crashed, hung, or shows "Something went wrong". Answers once the editor is back; the doc id is unchanged and unsaved edits survive.
 
 The code-taking POST endpoints accept raw JavaScript as the request body (`content-type: text/plain`) or a JSON body `{"code": "..."}`, and wrap the code in an async function so top-level `await` works. Prefer raw bodies for shell use.
 
@@ -116,8 +117,10 @@ curl -s -X POST http://localhost:$PORT/api/docs/create \
 - `group-shapes-with-a-box` — Group shapes with a box
 - `connect-shapes-with-bound-arrows` — Connect shapes with bound arrows
 - `draw-a-diagram-from-mermaid` — Draw a diagram from mermaid
+- `add-an-image-from-a-file` — Add an image from a file
 - `add-durable-behavior-with-a-board-script` — Add durable behavior with a board script
 - `script-a-board-on-an-offline-server` — Script a board on an offline server
+- `get-data-from-a-service-with-a-connector` — Get data from a service with a connector
 - `editable-furniture-with-anchored-internals` — Editable furniture with anchored internals
 - `scripts-on-a-shared-board` — Scripts on a shared board
 - `comment-threads-read-reply-resolve` — Comment threads: read, reply, resolve
@@ -154,11 +157,13 @@ The `helpers.saveDoc()` call above is only for `ownership: 'local'`. Omit it for
 
 Saving a local doc is your job, not the user's — except a doc that has never been saved. Whenever a local doc reports `unsavedChanges: true` and has a `filePath` — including after script-workspace edits, which mark the doc unsaved — save it yourself with a one-line exec snippet: `{"code": "await helpers.saveDoc()"}`. Never ask the user to save or press Cmd+S. A doc with `filePath: null` has never been saved; skip it and mention the doc is unsaved.
 
-Use `api.getShapes(doc.id)` to inspect existing raw shape records before mutating them; read a label's visible text with `helpers.richTextToPlainText(shape.props.richText)`, not by parsing the rich-text JSON. Draw a labeled container around existing shapes with `helpers.boxShapes`, not a hand-placed rectangle — the `group-shapes-with-a-box` recipe is the worked example.
+Use `api.getShapes(doc.id)` to inspect existing raw shape records before mutating them; read a label's visible text with `helpers.richTextToPlainText(shape.props.richText)`, not by parsing the rich-text JSON. Draw a labeled container around existing shapes with `helpers.boxShapes`, not a hand-placed rectangle — the `group-shapes-with-a-box` recipe is the worked example. Put an image or video from disk on the board with `helpers.createImage` — never `editor.createAssets` with a `data:` URL in `src`, which carries the bytes in every sync and save; the `add-an-image-from-a-file` recipe is the worked example.
 
 Arrange existing shapes with `editor.alignShapes(ids, 'top')`, `editor.stackShapes(ids, 'horizontal', gap)` and `editor.distributeShapes(ids, 'horizontal')`, not hand-computed x/y loops. For edges, anchoring and hit-testing use the shape's geometry, not its bounding box: `editor.getShapeGeometry(shape).nearestPoint(editor.getPointInShapeSpace(shape, pagePoint), Geometry2dFilters.EXCLUDE_LABELS)` gives the outline point (`Geometry2dFilters` is imported from `'tldraw'`; without the filter a labelled shape can answer with its label's edge) (map it back with `editor.getShapePageTransform(shape).applyToPoint(p)`), where `getShapePageBounds` puts it on the corner of an ellipse or rotated shape.
 
 A card and the words on it are one shape: the words go in the geo's `richText` label, as above; a long label wants a bigger card (`verticalAlign: 'start'`), not a separate `text` shape. `text` shapes are for words that stand on their own, like a heading over a group of cards.
+
+A text box sits fully inside a panel or frame or fully outside it, never across its border, and nothing inside a frame extends past the frame's edge; `helpers.getLints()` reports both as `text-crosses-container` and `shape-outside-frame`. A shape parented to a frame or group takes `x`/`y` relative to that parent, not the page: a card for a column frame at page x 360 gets local x 20, not 380. `editor.reparentShapes(ids, frameId)` keeps page positions when moving existing shapes in.
 
 ### Freehand draw shapes
 
@@ -202,7 +207,7 @@ For a closed loop, end the points where they started. Multiple strokes are multi
 
 ## Comments
 
-Comment threads are how people and agents talk about the canvas in context — each thread is anchored to a shape, a point, a region, or the page, so the anchor tells you what the words are about. `api.getComments(doc.id)` (via `/api/search`) returns every live thread with its anchor, plaintext comments, and resolved state; `supported: false` means this board has no comment lane — report that rather than working around it. When a task starts from a comment ("do what the comments say"), read the threads first and use each anchor to find the shapes under discussion. Reply in the thread you acted on and resolve it once its ask is done. A thread that asks you not to act, or that is addressed to someone else ("leave this one for Kevin"), is not yours: do not reply in it, do not resolve it, and do not touch its anchor — mention it in your summary instead; post a new thread anchored to what you changed when a note in context serves better than a chat summary. All comment writes go through `/exec` with the `@tldraw/commenting` verbs (`putCommentRecords`, `resolveThread`, …) — never a raw `store.put`, which puts comment records on the user's undo stack. A supported board that holds no threads yet has comments turned off: agent writes are reverted until the board owner enables commenting in the app, so ask the user first — except on an offline-server board (`ownership: 'server'`), which has no owner and no gate: a supported server board with no threads is simply empty, so write. Read the `comment-threads-read-reply-resolve` recipe from `api.recipes` before writing one.
+Comment threads are how people and agents talk about the canvas in context — each thread is anchored to a shape, a point, a region, or the page, so the anchor tells you what the words are about. `api.getComments(doc.id)` (via `/api/search`) returns every live thread with its anchor, plaintext comments, and resolved state; `supported: false` means this board has no comment lane — report that rather than working around it. When a task starts from a comment ("do what the comments say"), read the threads first and use each anchor to find the shapes under discussion. Reply in the thread you acted on and resolve it once its ask is done. A thread that asks you not to act, or that is addressed to someone else ("leave this one for Kevin"), is not yours: do not reply in it, do not resolve it, and do not touch its anchor — mention it in your summary instead; post a new thread anchored to what you changed when a note in context serves better than a chat summary. All comment writes go through `/exec` with the `@tldraw/commenting` verbs (`putCommentRecords`, `resolveThread`, …), authored as `helpers.agentAuthorId('<your name>')` so people see who wrote them — never a raw `store.put`, which puts comment records on the user's undo stack. A supported board that holds no threads yet has comments turned off: agent writes are reverted until the board owner enables commenting in the app, so ask the user first — except on an offline-server board (`ownership: 'server'`), which has no owner and no gate: a supported server board with no threads is simply empty, so write. Read the `comment-threads-read-reply-resolve` recipe from `api.recipes` before writing one.
 
 ## Workflow
 
@@ -210,14 +215,16 @@ Comment threads are how people and agents talk about the canvas in context — e
 2. Choose durability:
    - Static drawing edits such as moving, arranging, labeling, or styling shapes use `/exec`.
    - Durable behavior on a locally owned document such as clickable UI, animations, reactive layouts, or "run on open" logic uses `/script-workspace` and direct filesystem edits under `script/**`. Read the worked recipes from `api.recipes` (via `/api/search`) before building durable behavior. Remote boards have no local script workspace; an offline-server board's script is written on the server (the `script-a-board-on-an-offline-server` recipe).
-3. Verify once with records from `api.getShapes()`, `api.getBindings()`, `api.getScriptStatus()`, or a screenshot when visual placement is uncertain. After a resize or move, compare `helpers.getLints()` from before and after your edit: fix only lints your edit introduced, on the shape you edited, never by moving a neighbour you were not asked to touch. Save only a locally owned document with `helpers.saveDoc()`; remote edits sync to the host working copy.
+3. Verify once with records from `api.getShapes()`, `api.getBindings()`, `api.getScriptStatus()`, or a screenshot when visual placement is uncertain. After a resize or move, compare `helpers.getLints()` from before and after your edit: fix only lints your edit introduced, on the shape you edited, never by moving a neighbour you were not asked to touch. Save only a locally owned document that has a `filePath` with `helpers.saveDoc()`; remote edits sync to the host working copy.
 4. Stop after one successful verification unless the user explicitly asks for debugging.
 
 Never edit `.tldraw` archive files directly while they are open, and never edit `db.sqlite`, `db.sqlite-wal`, `db.sqlite-shm`, `metadata.json`, `.lock`, or `.script-workspace/**`.
 
 ## Recovering from a closed or unresponsive target document
 
-If a request to your target `docId` comes back `"Window closed before responding"`, an error like `"Document not found"`, or times out with no response at all, that window is gone. Do not retry the same `docId`, and do not assume whatever `api.getDocs()` returns next is the same document — with more than one window open, the next call can silently resolve to a completely different, unrelated file.
+If an `/exec` or `/api/search` call on a locally owned `docId` fails because the renderer crashed, stopped responding, or timed out, or a screenshot shows "Something went wrong", the window is still open: `POST /api/doc/:id/reload` once, then retry the same `docId`. If it hung on your own edit, find the cause first (a loop in your snippet, or a board script reacting to it), or the retry hangs the window again. Unsaved edits come back with it. Only if the reload itself fails, treat the window as gone.
+
+If a request comes back `"Window closed before responding"` or `"Document not found"`, that window is gone. Do not retry the same `docId`, and do not assume whatever `api.getDocs()` returns next is the same document — with more than one window open, the next call can silently resolve to a completely different, unrelated file.
 
 - Call `api.getDocs()` fresh and match the result against the doc `name` (and `documentId` if you captured it) you were actually working on.
 - **Name matches** → safe to resume against the new `id` for that doc.
@@ -234,6 +241,7 @@ Use this when a board script draws a board that users should rearrange or restyl
 - Use `helpers.onShapeTranslate(anchorId, ({ dx, dy }) => ... , { signal })` to respond only to that anchor.
 - Move script-owned internals with `helpers.translateShapes(..., dx, dy)` — the handler's dx/dy and the delta it consumes are both page-space, so pass them straight through even when shapes sit in frames or groups. It runs without recording undo history; wrap other script-owned writes in `editor.run(fn, { history: 'ignore' })`.
 - Render per-frame or purely visual writes through `helpers.renderEphemeral(fn)`: they paint without dirtying the document, landing in a save, syncing to LAN participants, or entering undo. `history: 'ignore'` alone still persists every frame, so an animation written that way can never be saved cleanly.
+- A shape id is bound to its type for the life of the editor: deleting a shape and creating a different type under the same id (in one batch or one `renderEphemeral` frame) leaves an "Error" badge in its place. Give a slot that changes type a new id. `helpers.getLints()` reports a shape showing that badge as `shape-render-error`, for shapes on the current page.
 - Avoid broad `store.listen` / `afterChange` layout handlers that react to every shape; they can treat the script's own writes as new user edits and recurse.
 
 ## Editor customization: custom shapes, tools, and overlays (`config.js`)
@@ -262,7 +270,7 @@ curl -s -X POST http://localhost:$PORT/api/search \
   -H "authorization: Bearer $TOKEN" \
   -d '{"code":"const [doc] = await api.getDocs(); return await api.getShapes(doc.id)"}'
 
-# Mutate a LOCAL doc and save with /exec, then verify once with api.getShapes().
+# Mutate a LOCAL doc (one with a filePath) and save with /exec, then verify once with api.getShapes().
 # For a remote doc, omit helpers.saveDoc(); its host owns archive saving.
 curl -s -X POST http://localhost:$PORT/api/doc/DOC_ID/exec \
   -H 'content-type: application/json' \
@@ -276,6 +284,6 @@ Keep summaries tight. Include the doc id/name, changed shape ids or script path,
 
 ## Filing a bug about the app
 
-When the app itself misbehaves — a crash, a broken menu or shortcut, an endpoint that breaks its documented contract — the tracker is https://github.com/tldraw/tldraw-offline/issues. Search the open issues for a duplicate and comment there instead of opening a twin, and file only with the user's go-ahead.
+When the app itself misbehaves — a crash, a broken menu or shortcut, an endpoint that breaks its documented contract — the tracker is https://github.com/tldraw/tldraw-office/issues. Search the open issues for a duplicate and comment there instead of opening a twin, and file only with the user's go-ahead.
 
 Write the report plain-language and symptom-first. The title is what the user saw ("Cmd-M does not minimize on macOS"), never your diagnosis. Open the body with the repro steps, what happened versus what you expected, the app version (Help > About; on macOS, the tldraw menu), and the OS. Technical analysis — stack traces, suspected causes, server responses — goes below the fold, after the plain-language report.
