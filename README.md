@@ -1,133 +1,107 @@
 # My personal development environment
 
-This repo contains my configuration files and scripts to easily setup a new machine.
-I use GNU stow for managing the symlinks.
+Config files and setup scripts for my Ubuntu workstation. Nothing in here pins
+an exact version: tools follow upstream and are updated with their normal
+update command.
 
-## Stow packages
+## Where things are configured
 
-From the repo root, stow the packages used on this machine:
+| What | Configured in | Update with |
+|---|---|---|
+| Config files (shell, Fish, Git, Neovim, Ghostty, ...) | one directory per program, linked into `~` by GNU Stow | edit the file, it is live |
+| `PATH` and tool environment variables | [shell/.config/shell/env.sh](shell/.config/shell/env.sh) | edit the file, open a new terminal |
+| Developer tools: Node.js, pnpm, Go, Rust, Zig, uv, Pulumi, Neovim, tree-sitter, ghq | [mise/.config/mise/config.toml](mise/.config/mise/config.toml) | `mise up` |
+| System packages, including Fish, `gh`, `gcloud` and Podman | `APT_PACKAGES` in [bootstrap.sh](bootstrap.sh) | `sudo apt upgrade` |
+| Claude Code, Codex, Pi | installed once by `bootstrap.sh`, no version here | they update themselves (or through T3 Code) |
+| Ghostty | `VERSION` in [install/ghostty.sh](install/ghostty.sh) | raise `VERSION`, rerun the script |
+| Dev Tunnels | [install/devtunnel.sh](install/devtunnel.sh) | rerun the script |
+| `gh stack` extension | `bootstrap.sh` | `gh extension upgrade --all` |
+| Meslo Nerd Font | `bootstrap.sh` | delete `~/.local/share/fonts/Meslo`, rerun `bootstrap.sh` |
+
+## New machine
 
 ```sh
-stow --no-folding shell bash fish ghostty
+sudo apt install git
+git clone git@github.com:RobinHagmayer/dev-env.git ~/.dotfiles
+~/.dotfiles/bootstrap.sh
 ```
 
-Keep Bash as the login shell. Ghostty launches `~/.local/bin/interactive-shell`,
-which loads the shared terminal environment and then replaces itself with Fish
-(or starts Bash if Fish is missing, so a broken setup never closes the terminal).
-Bash sources the same environment. No Bash login wrapper or Fish environment
-parser is needed.
+`bootstrap.sh` is safe to rerun: it skips what is already there and only asks
+for sudo when an apt package or repository is missing. Existing `~/.bashrc` and
+`~/.profile` are moved to `*.before-dotfiles`. Afterwards, by hand:
 
-## Tool installation and environment
+- Log out and back in, so the desktop session gets the new environment.
+- Sign in: `gh auth login`, `gcloud init`, `pulumi login`,
+  `devtunnel user login`, and the AI tools on first start.
+- Rerun `bootstrap.sh` after `gh auth login` to get the `gh stack` extension.
+- Apply the Pi preferences: `bash pi/apply-settings.sh` (see below).
+- Company software through the approved channels: Intune Portal, NinjaOne,
+  Zscaler, Microsoft Edge, the NVIDIA driver. Then the `intune` package below.
+- Desktop apps: Flatpaks (Discord, Obsidian, ONLYOFFICE), Neo4j Desktop.
 
-Install tools with the playbooks in `ansible/` (run them from that directory,
-e.g. `cd ~/.dotfiles/ansible && uv run ansible-playbook playbooks/dev-tools.yml`).
-Its Rust, pnpm,
-Go and Pulumi roles generate `~/.config/shell/env.d/*.sh` from their installation
-settings. Use `playbooks/user-tools.yml --tags <tool>` for routine pinned user-tool
-updates without sudo; it validates existing system prerequisites instead of
-running apt. Provisioning still uses the original playbooks with sudo.
-Do not edit those generated files: change the corresponding Ansible
-role defaults and rerun the playbook. Rust uses `~/.local/share/cargo` and
-`~/.local/share/rustup`; Go uses its default GOPATH and discovers its GOROOT.
-Pulumi uses `${XDG_DATA_HOME:-$HOME/.local/share}/pulumi` for its binaries and
-runtime home. Its role pins the release and archive checksum, retains release
-bundles behind a `bin` symlink, and repairs missing or changed bundled helpers.
-It migrates an existing `~/.pulumi` without a compatibility symlink and refuses
-to merge two homes.
-Run `dev-tools.yml --tags pulumi` to install or reconcile it. Do not use the default
-`curl | sh` installer: it creates `~/.pulumi` and can edit the Stow-managed Bash config.
+## Updating
 
-The `shell` package provides `~/.config/shell/env.sh`, which loads those
-fragments and adds `~/.local/bin` without duplicating PATH entries. It also
-sets the preferred editor. This is a terminal environment, not a systemd or
-GNOME-wide environment. Desktop apps/services needing tool variables must be
-configured explicitly. No Java or personal FFmpeg configuration is enabled.
+```sh
+sudo apt update && sudo apt upgrade   # system packages, fish, gh, gcloud
+mise up                               # developer tools, within config.toml
+mise self-update                      # mise itself
+```
 
-For a terminal other than Ghostty/Kitty, configure its command as
-`~/.local/bin/interactive-shell`. Fish started from an initialized Bash/Fish
-inherits the environment. For an already-running terminal, start a fresh shell:
+`mise outdated --bump` also lists releases outside the ranges in `config.toml`,
+such as a new Node.js major. To move to one: `mise use -g node@26`.
+
+mise, uv and pnpm all wait three days before taking a new release
+(`minimum_release_age`, `exclude-newer`, `minimumReleaseAge`).
+
+## Shell
+
+Bash stays the login shell. Ghostty and Kitty launch
+`~/.local/bin/interactive-shell`, which sources `env.sh` and then replaces
+itself with Fish (or starts Bash if Fish is missing, so a broken setup never
+closes the terminal). Bash sources the same `env.sh`, so both shells and the
+desktop session share one environment file.
+
+mise is used through its shims in `~/.local/share/mise/shims`, which `env.sh`
+puts on `PATH`. There is no `mise activate` hook in any shell. A project can
+still choose its own versions with a `mise.toml`.
+
+For a terminal other than Ghostty or Kitty, set its command to
+`~/.local/bin/interactive-shell`. In an already-running terminal:
 
 ```sh
 exec ~/.local/bin/interactive-shell
 ```
 
-Fish's mutable `fish_variables` stays local. Prompt, theme, aliases and functions
-are tracked as normal Fish configuration. `bash/.bashrc` is Ubuntu's stock `/etc/skel/.bashrc` (colour prompt, `lesspipe`,
-completion, `~/.bash_aliases`) with the shared environment loader added on top.
-After a distro upgrade, refresh it from `/etc/skel/.bashrc` and keep the loader
-block. Back up and review existing startup files before replacing them.
+Fish's mutable `fish_variables` stays local. `bash/.bashrc` is Ubuntu's stock
+`/etc/skel/.bashrc` with the `env.sh` loader added on top; after a distro
+upgrade, refresh it from there and keep the loader block.
 
-Dev Tunnels is installed with `dev-tools.yml --tags devtunnel`, using a pinned,
-checksum-verified Microsoft binary and retained releases under `~/.local/opt/devtunnel`.
-Its launcher in `~/.local/bin` keeps .NET extraction in the XDG cache.
-CLI settings and authentication stay local; no upstream installer or shell
-startup edits are needed. See [ansible/README.md](ansible/README.md#dev-tunnels).
+## Stow packages
 
-Google Cloud CLI is managed from Google's official Debian/Ubuntu apt repository
-with a version pin and package hold:
+`bootstrap.sh` links the packages listed at its top. By hand:
 
 ```sh
-(cd ansible && uv run ansible-playbook playbooks/dev-tools.yml --tags gcloud --ask-become-pass)
-gcloud init
+stow --simulate --verbose --no-folding fish   # preview
+stow --no-folding fish
 ```
 
-Sudo-free `user-tools.yml --tags gcloud` only validates the installed pin and
-hold; updates require provisioning with sudo. Credentials remain local.
-See [ansible/README.md](ansible/README.md#google-cloud-cli).
+`--no-folding` links file by file, so programs can keep untracked files next to
+the tracked ones. `git`, `nvim` and `nvim-legacy` are linked as whole
+directories instead. Do not use `--adopt` blindly: it moves existing local files
+into the repository.
 
-## Other optional Stow packages
-
-```sh
-stow --no-folding agents
-stow git kitty nvim uv
-# Review local conflicts before deploying these:
-stow pi pnpm
-```
-
-Use `stow --simulate --verbose ...` first. Do not blindly use `--adopt`: it
-moves existing local files into the repository and may overwrite your intended
-tracked settings. The old `env_vars` package was removed; if previously stowed,
-unstow it before upgrading (or remove its now-broken symlink). If an old
-`ghostty/config` link exists, remove it before deploying `config.ghostty`.
-
-The `scripts` package is optional. Neovim and Nerd Font installation are now
-provided by Ansible.
+Not linked by `bootstrap.sh`: `intune` (corporate machines, see below), `kitty`
+and `scripts`.
 
 ## Neovim
 
-The modern configuration is now the default for `nvim`. It provides current LSP,
-project-local TypeScript/Effect support, FFF search, syntax editing, completion,
-and contextual feature discovery:
-
-```sh
-# Optional: keep the previous configuration available as `nvim-legacy`.
-stow --simulate --verbose nvim-legacy
-stow nvim-legacy
-
-# Before first launch, move old app data aside if you want to preserve it:
-for root in "${XDG_DATA_HOME:-$HOME/.local/share}" \
-            "${XDG_STATE_HOME:-$HOME/.local/state}" \
-            "${XDG_CACHE_HOME:-$HOME/.cache}"; do
-  if [ -e "$root/nvim" ] && [ ! -e "$root/nvim-legacy" ]; then
-    mv -- "$root/nvim" "$root/nvim-legacy"
-  fi
-done
-
-bash nvim/setup-tools.sh
-stow --simulate --verbose nvim
-stow nvim
-nvim
-```
+`nvim` is the current config and needs Neovim 0.12, which mise provides. The
+previous config stays available as `nvim-legacy` (its own command and app
+directories). See [nvim/README.md](nvim/README.md) for keymaps,
+Effect/Oxlint project setup, updates, tests and rollback.
 
 Use **Space ?** for contextual actions, **Space h h** for the guide, and
-**Space u h** for health. The old config is available as `nvim-legacy` after
-stowing that package (`NVIM_APPNAME=nvim-legacy nvim` also works). See
-[nvim/README.md](nvim/README.md) for prerequisites, migration, keymaps,
-Effect/Oxlint project setup, updates, tests, and rollback.
-
-The primary config requires Neovim 0.12+. The separately pinned upstream HEAD
-runtime in `ansible/playbooks/neovim-modern.yml` remains an optional experimental
-build at `~/.local/opt/nvim-modern`; it does not replace the system Neovim.
+**Space u h** for health.
 
 ## Regional formats (German dates, currency and units, English UI)
 
@@ -139,7 +113,7 @@ reads this, so desktop apps such as Microsoft Edge inherit it. Generate the
 locale first, then stow and log out and back in:
 
 ```sh
-(cd ansible && uv run ansible-playbook playbooks/locale.yml --ask-become-pass)
+sudo apt install language-pack-de   # bootstrap.sh does this
 stow --no-folding locale
 ```
 
