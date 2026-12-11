@@ -2,3 +2,7 @@ font-family = "MesloLGS Nerd Font Mono"
 font-size = 14
 maximize = true
 command = shell:exec "$HOME/.local/bin/interactive-shell"
+# The custom launcher execs Fish; detection only sees the launcher.
+shell-integration = fish
+# Use ghostty +ssh for remote terminfo installation and TERM fallback.
+shell-integration-features = ssh-env,ssh-terminfo
