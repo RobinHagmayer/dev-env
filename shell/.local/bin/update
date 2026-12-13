@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Stowed as ~/.local/bin/update. Never update the caller's project config.
+set -euo pipefail
+if (( $# )); then echo "Usage: update" >&2; exit 2; fi
+cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/../../.."
+# shellcheck source=shell/.config/shell/env.sh
+. ./shell/.config/shell/env.sh
+
+echo "==> System packages"
+sudo apt-get update
+sudo apt-get upgrade
+
+echo "==> mise and developer tools"
+mise self-update
+mise up
+./install/verify.sh
+
+if gh auth status >/dev/null 2>&1; then
+    gh extension upgrade --all
+else
+    echo "Skipping GitHub extensions: run gh auth login first."
+fi
+
+if [[ -x $HOME/.local/opt/devtunnel/devtunnel ]]; then
+    echo "==> Dev Tunnels"
+    ./install/devtunnel.sh
+fi
+if [[ -x $HOME/.local/bin/ghostty ]]; then
+    echo "==> Ghostty"
+    ./install/ghostty.sh
+fi

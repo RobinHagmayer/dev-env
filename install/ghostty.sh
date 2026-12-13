@@ -1,15 +1,26 @@
 #!/usr/bin/env bash
 # Builds a Ghostty release from source and installs it into ~/.local.
 #
-#   install/ghostty.sh            build the version below
-#   install/ghostty.sh 1.4.1      build another release
+#   install/ghostty.sh            install or update to the latest stable release
+#   install/ghostty.sh 1.4.0      explicitly build a particular release
 #
-# To update: raise VERSION and rerun. The Zig version each release needs is
-# read from its source and fetched through mise. Ubuntu's own ghostty package
-# is older, which is why this builds from source.
+# Each release's Zig requirement comes from its source, not the global Zig.
 set -euo pipefail
 
-VERSION="${1:-1.4.0}"
+VERSION=${1:-}
+if [[ -z $VERSION ]]; then
+    VERSION=$(git ls-remote --tags --refs https://github.com/ghostty-org/ghostty.git |
+        awk -F/ '$NF ~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ {print substr($NF, 2)}' |
+        sort -V | tail -1)
+    [[ -n $VERSION ]] || { echo "No stable Ghostty release found" >&2; exit 1; }
+    if [[ -x $HOME/.local/bin/ghostty ]]; then
+        installed=$("$HOME/.local/bin/ghostty" +version | awk 'NR == 1 {print $2}')
+        if dpkg --compare-versions "$installed" ge "$VERSION"; then
+            echo "Ghostty $installed is current."
+            exit 0
+        fi
+    fi
+fi
 
 prefix="$HOME/.local"
 source_dir="$HOME/.local/src/ghostty-$VERSION"
@@ -57,7 +68,7 @@ mise exec "zig@$zig_version" -- zig build -p "$prefix" \
 # Let the binary find that bundled library in ~/.local/lib.
 rpath="$(patchelf --print-rpath "$prefix/bin/ghostty")"
 case ":$rpath:" in
-    *':$ORIGIN/../lib:'*) ;;
+    *":\$ORIGIN/../lib:"*) ;;
     *) patchelf --set-rpath "\$ORIGIN/../lib${rpath:+:$rpath}" "$prefix/bin/ghostty" ;;
 esac
 

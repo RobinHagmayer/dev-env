@@ -13,7 +13,7 @@ update command.
 | Developer tools: Node.js, pnpm, Go, Rust, Zig, uv, Pulumi, Neovim, tree-sitter, ghq | [mise/.config/mise/config.toml](mise/.config/mise/config.toml) | `mise up` |
 | System packages, including Fish, `gh`, `gcloud` and Podman | `APT_PACKAGES` in [bootstrap.sh](bootstrap.sh) | `sudo apt upgrade` |
 | Claude Code, Codex, Pi | installed once by `bootstrap.sh`, no version here | they update themselves (or through T3 Code) |
-| Ghostty | `VERSION` in [install/ghostty.sh](install/ghostty.sh) | raise `VERSION`, rerun the script |
+| Ghostty | [install/ghostty.sh](install/ghostty.sh) | build only when a newer stable release is available |
 | Dev Tunnels | [install/devtunnel.sh](install/devtunnel.sh) | rerun the script |
 | `gh stack` extension | `bootstrap.sh` | `gh extension upgrade --all` |
 | Meslo Nerd Font | `bootstrap.sh` | delete `~/.local/share/fonts/Meslo`, rerun `bootstrap.sh` |
@@ -21,14 +21,23 @@ update command.
 ## New machine
 
 ```sh
-sudo apt install git
+sudo apt install git stow
 git clone git@github.com:RobinHagmayer/dev-env.git ~/.dotfiles
-~/.dotfiles/bootstrap.sh
+cd ~/.dotfiles
+./bootstrap.sh --plan
+# Resolve conflicts, then repeat the plan until it passes.
+./bootstrap.sh
 ```
 
-`bootstrap.sh` is safe to rerun: it skips what is already there and only asks
-for sudo when an apt package or repository is missing. Existing `~/.bashrc` and
-`~/.profile` are moved to `*.before-dotfiles`. Afterwards, by hand:
+The plan previews Stow links and missing packages/tools without installing
+anything or running sudo. Stow needs to be available for the link preview.
+If files such as `~/.bashrc` or `~/.profile` conflict, compare them with the
+repo versions and move or merge them yourself, once. Bootstrap never backs
+them up or replaces them. Use the checkout that owns your existing links.
+
+Bootstrap installs prerequisites first, checks for conflicts before linking,
+then installs missing tools and verifies that the shell uses mise's shims.
+Rerun it for missing pieces, not upgrades. Afterwards, by hand:
 
 - Log out and back in, so the desktop session gets the new environment.
 - Sign in: `gh auth login`, `gcloud init`, `pulumi login`,
@@ -42,16 +51,22 @@ for sudo when an apt package or repository is missing. Existing `~/.bashrc` and
 ## Updating
 
 ```sh
-sudo apt update && sudo apt upgrade   # system packages, fish, gh, gcloud
-mise up                               # developer tools, within config.toml
-mise self-update                      # mise itself
+update
 ```
+
+The [update command](shell/.local/bin/update) runs apt upgrades, updates mise
+and its tools within the configured ranges, and checks their paths. It also
+updates GitHub CLI extensions when signed in, Dev Tunnels if installed by our
+script, and the user-local Ghostty build. Neovim is a prebuilt 0.12.x release
+from mise. Only Ghostty builds from source, using the Zig its release requires.
+AI tools update themselves; fonts and desktop apps are separate.
 
 `mise outdated --bump` also lists releases outside the ranges in `config.toml`,
 such as a new Node.js major. To move to one: `mise use -g node@26`.
 
-mise, uv and pnpm all wait three days before taking a new release
-(`minimum_release_age`, `exclude-newer`, `minimumReleaseAge`).
+mise, uv and pnpm request a three-day release delay (`minimum_release_age`,
+`exclude-newer`, `minimumReleaseAge`). mise can allow a release without date
+metadata, as happens with Go.
 
 ## Shell
 
@@ -62,7 +77,7 @@ closes the terminal). Bash sources the same `env.sh`, so both shells and the
 desktop session share one environment file.
 
 mise is used through its shims in `~/.local/share/mise/shims`, which `env.sh`
-puts on `PATH`. There is no `mise activate` hook in any shell. A project can
+puts first on `PATH`. There is no `mise activate` hook in any shell. A project can
 still choose its own versions with a `mise.toml`.
 
 For a terminal other than Ghostty or Kitty, set its command to

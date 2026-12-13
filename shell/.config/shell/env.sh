@@ -2,10 +2,13 @@
 # POSIX sh. Sourced by Bash (.profile, .bashrc) and by interactive-shell, which
 # then starts Fish, so Fish inherits it.
 shell_prepend_path() {
-    case ":${PATH}:" in
-        *:"$1":*) ;;
-        *) PATH="$1${PATH:+:$PATH}" ;;
+    # Move an inherited entry instead of leaving it behind older binaries.
+    shell_path=":$PATH:"
+    case "$shell_path" in
+        *:"$1":*) shell_path="${shell_path%%:"$1":*}:${shell_path#*:"$1":}" ;;
     esac
+    shell_path=${shell_path#:}
+    PATH="$1${shell_path:+:${shell_path%:}}"
     export PATH
 }
 
@@ -21,8 +24,8 @@ export PULUMI_HOME="$shell_data_home/pulumi"
 shell_prepend_path "$HOME/go/bin"              # go install
 shell_prepend_path "$PNPM_HOME/bin"            # pnpm add --global
 shell_prepend_path "$CARGO_HOME/bin"           # cargo install
-shell_prepend_path "$shell_data_home/mise/shims" # tools from ~/.config/mise/config.toml
 shell_prepend_path "$HOME/.local/bin"          # mise, AI tools, Ghostty, devtunnel
+shell_prepend_path "${MISE_DATA_DIR:-$shell_data_home/mise}/shims" # managed tools first
 
 export EDITOR=nvim
 
@@ -41,5 +44,5 @@ esac
 export NODE_OPTIONS
 export REQUESTS_CA_BUNDLE="${REQUESTS_CA_BUNDLE:-/etc/ssl/certs/ca-certificates.crt}"
 
-unset shell_data_home
+unset shell_data_home shell_path
 unset -f shell_prepend_path
