@@ -100,7 +100,13 @@ Jira-Ticket: PROJ-123
 
 ## Committing
 
-If asked only for a message, show it and stop; commit when asked to commit. Commit what is staged. If nothing is staged, or the staged changes are unrelated to each other, say so instead of restaging. Pass multi-line messages with `git commit -F -` and a heredoc so the body and trailers keep their line breaks. Amending, squashing, or rewording a commit that is already pushed needs a force-push, so confirm with the user first.
+If asked only for a message, show it and stop. When asked to commit, check `git status` first.
+
+- If changes are staged, respect that selection. Don't add unstaged work unless asked.
+- If nothing is staged, review the diff and any new files. Stage only the files or hunks that clearly belong to the current task, then review `git diff --staged` and commit without asking again.
+- Leave unrelated work untouched. If the intended scope is unclear or the index mixes unrelated changes, ask before proceeding.
+
+Pass multi-line messages with `git commit -F -` and a heredoc so the body and trailers keep their line breaks. Amending, squashing, or rewording a commit that is already pushed needs a force-push, so confirm with the user first.
 
 ## Special commits
 
