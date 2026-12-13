@@ -37,9 +37,17 @@ them up or replaces them. Use the checkout that owns your existing links.
 
 Bootstrap installs prerequisites first, checks for conflicts before linking,
 then installs missing tools and verifies that the shell uses mise's shims.
-Rerun it for missing pieces, not upgrades. Afterwards, by hand:
+Rerun it for missing pieces, not upgrades.
 
-- Log out and back in, so the desktop session gets the new environment.
+Both the plan and bootstrap compare the locale and T3 Code settings with
+`systemctl --user show-environment`. If any are pending after bootstrap, run
+`systemctl --user daemon-reload` to reread `environment.d`, then log out and
+back in to refresh the whole desktop. With lingering enabled, logging out
+alone may leave the old user manager running. The check is read-only: it
+cannot tell whether already-running apps have picked up the settings.
+
+Afterwards, by hand:
+
 - Sign in: `gh auth login`, `gcloud init`, `pulumi login`,
   `devtunnel user login`, and the AI tools on first start.
 - Rerun `bootstrap.sh` after `gh auth login` to get the `gh stack` extension.
@@ -125,7 +133,7 @@ with `LANGUAGE=en_GB:en`, see below) but sets the regional formats (`LC_TIME`,
 `LC_MONETARY`, `LC_NUMERIC`, `LC_MEASUREMENT`, `LC_PAPER`) to `de_DE.UTF-8` through
 `~/.config/environment.d/`. Unlike `shell/env.sh`, the systemd user session
 reads this, so desktop apps such as Microsoft Edge inherit it. Generate the
-locale first, then stow and log out and back in:
+locale first, then stow and follow the [desktop refresh steps](#new-machine):
 
 ```sh
 sudo apt install language-pack-de   # bootstrap.sh does this
@@ -149,8 +157,8 @@ so the desktop app, the `t3` CLI in GNOME terminals, and `t3 service install`
 (which records the value in its unit) all use it. SSH and TTY logins do not read
 `environment.d`; add the export to `shell/env.sh` if `t3` is needed there.
 
-Stow it, then log out and back in **before** first launching T3 Code, or it
-recreates `~/.t3`:
+Stow it and follow the [desktop refresh steps](#new-machine) **before**
+first launching T3 Code, or it recreates `~/.t3`:
 
 ```sh
 stow --no-folding t3code

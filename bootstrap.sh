@@ -57,6 +57,34 @@ apt_install() {
     fi
 }
 
+check_desktop_environment() {
+    step "desktop environment"
+    local active file setting pending=()
+    if ! active=$(systemctl --user show-environment 2>/dev/null); then
+        echo "Cannot check desktop settings: systemd user manager unavailable."
+        return 0
+    fi
+
+    # Compare only our simple KEY=value entries. Never source environment.d as shell code.
+    for file in {locale,t3code}/.config/environment.d/*.conf; do
+        while IFS= read -r setting; do
+            [[ $setting =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || continue
+            setting=${setting//"\${HOME}"/"$HOME"}
+            if ! grep -Fxq -- "$setting" <<< "$active"; then
+                pending+=("${setting%%=*}")
+            fi
+        done < "$file"
+    done
+
+    if ((${#pending[@]})); then
+        echo "Pending in the systemd user manager: ${pending[*]}"
+        echo "After bootstrap, run: systemctl --user daemon-reload"
+        echo "Log out and back in to refresh the whole desktop."
+    else
+        echo "Locale and T3 Code settings are active in the systemd user manager."
+    fi
+}
+
 step "prerequisites"
 prerequisites=(ca-certificates curl stow)
 apt_repo_known fish-shell/release-4 || prerequisites+=(software-properties-common)
@@ -149,6 +177,7 @@ if $plan; then
     if ! gh extension list 2>/dev/null | grep '^gh stack' >/dev/null; then
         echo "Install gh stack after gh auth login"
     fi
+    check_desktop_environment
     if $blocked; then exit 1; fi
     exit 0
 fi
@@ -200,5 +229,5 @@ for tool in gh gcloud fish docker claude codex pi devtunnel ghostty update; do
     have "$tool" || { echo "Missing command: $tool" >&2; exit 1; }
 done
 
+check_desktop_environment
 step "done"
-echo "Log out and back in once, so the desktop session picks up the new environment."
